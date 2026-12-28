@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><script src="config.js"></script><script src="datos.js"></script><title>Prototipo: Pedido a la Medida</title>
+<style>
+:root{--ink:#23302c;--mut:#5b6b65;--g:#0f5f52;--gl:#e4f1ed;--y:#ffc94a;--r:#a3341f;--rl:#fbe9e4;--line:#c9d6d1}
+*{box-sizing:border-box}
+body{margin:0;background:#dfe8e4;color:var(--ink);font:16px/1.35 Arial,Helvetica,sans-serif}
+.app{max-width:430px;margin:0 auto;background:#fff;min-height:100vh;display:flex;flex-direction:column}
+.note{background:var(--y);font-size:13px;padding:6px 14px;text-align:center}
+header{background:var(--g);color:#fff;padding:12px 14px}
+header b{font-size:18px;display:block}header span{font-size:13px}
+.bar{display:flex;gap:4px;margin-top:9px}.bar i{flex:1;height:5px;border-radius:3px;background:#5b9489}.bar i.on{background:var(--y)}
+main{padding:14px;flex:1}h1{font-size:20px;line-height:1.2;margin:0 0 4px}p{margin:0 0 10px;color:var(--mut);font-size:14px}
+label,.lab{display:block;font-weight:bold;font-size:14px;margin:10px 0 4px}
+input[type=text],input[type=number]{width:100%;font:16px Arial;padding:9px;border:1.5px solid var(--line);border-radius:8px}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.ch{display:flex;flex-wrap:wrap;gap:7px}
+button{font:inherit;cursor:pointer}
+.c{border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 11px;font-size:15px;min-height:40px}
+.c[aria-pressed=true]{background:var(--g);border-color:var(--g);color:#fff}
+.p{display:block;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:7px 11px;margin-bottom:6px}
+.p b{display:block;font-size:15px}.p small{font-size:13px;color:var(--mut);display:block}
+.p[aria-pressed=true]{border:2.5px solid var(--g);background:var(--gl)}
+.p:disabled{background:var(--rl);border-color:#e3b9ae;cursor:not-allowed;color:var(--ink)}.p:disabled em{color:var(--r);font-style:normal;font-weight:bold;font-size:13px}
+.days{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.d{border:1.5px solid var(--line);background:#fff;border-radius:9px;padding:7px 3px;text-align:center;font-size:14px;color:var(--ink)}
+.d small{display:block;font-size:12px;color:var(--mut)}.d[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}.d[aria-pressed=true] small{color:#fff}
+.d:disabled{background:#eceeed;color:#6d7774;cursor:not-allowed}
+.box{background:var(--gl);border-radius:9px;padding:9px 11px;font-size:14px;margin-top:10px}.warn{background:#fff3d1}
+dl{margin:0;font-size:15px}dl div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}dt{width:92px;color:var(--mut);flex:none}dd{margin:0;font-weight:bold}
+footer{padding:10px 14px 14px;display:flex;gap:8px;border-top:1px solid var(--line)}
+.go{flex:2;background:var(--g);color:#fff;border:0;border-radius:9px;padding:12px;font-weight:bold}.bk{flex:1;background:#fff;border:1.5px solid var(--g);color:var(--g);border-radius:9px}
+.err{color:var(--r);font-weight:bold;font-size:14px;margin:8px 0 0}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid var(--line);padding:6px;text-align:left}th{background:var(--g);color:#fff}
+.scroll{overflow-x:auto}tr.new td{background:#fff3d1}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+body.shot .note{display:none}
+</style></head><body><div class="app">
+<div class="note">Prototipo académico. No es un canal de venta y no envía pedidos.</div>
+<header><b>Pedido a la Medida</b><span id="st"></span><div class="bar" id="bar"></div></header>
+<main id="m"></main><footer id="f"></footer></div>
+<script>
+const P=[
+ {n:'Torta de cumpleaños clásica',i:['pollo','avena','zanahoria'],cake:1},
+ {n:'Torta de cumpleaños de pescado',i:['pescado','avena','zapallo'],cake:1},
+ {n:'Galletas de avena',i:['avena','zanahoria','pollo']},
+ {n:'Snack deshidratado de vacuno',i:['vacuno']}];
+const R=['Pollo','Vacuno','Pescado','Lácteos','Trigo','Huevo'];
+const S=['Tu mascota','Qué no puede comer','Producto','Fecha de entrega','Revisa y envía'];
+const DS=['dom','lun','mar','mié','jue','vie','sáb'],MS=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const base=new Date();base.setHours(12,0,0,0);
+const days=[];for(let k=3;days.length<9;k++){const d=new Date(base);d.setDate(d.getDate()+k);if(d.getDay()&&!(d.getMonth()==0&&d.getDate()==1))days.push({t:DS[d.getDay()]+' '+d.getDate()+' '+MS[d.getMonth()],q:[0,2,1,3,0,2,3,3,1][days.length]})}
+let s={k:0,name:'',sp:'',kg:'',age:'',res:[],mode:'',prod:null,txt:'',day:null},err='';
+const $=x=>document.getElementById(x),esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const size=()=>s.kg<10?'pequeño':s.kg<=25?'mediano':'grande';
+const bad=p=>p.i.filter(x=>s.res.map(r=>r.toLowerCase()).includes(x));
+const resT=()=>s.mode=='ninguna'?'Ninguna conocida':[...(s.res.length?['Sin '+s.res.join(', ').toLowerCase()]:[]),...(s.mode=='duda'?['No está seguro/a']:[])].join('. ');
+const chip=(t,on,a)=>`<button class="c" aria-pressed="${!!on}" onclick="${a}">${t}</button>`;
+function draw(){document.getElementById('exitDemo')?.remove();
+ const k=s.k;$('st').textContent=k<5?`Paso ${k+1} de 5: ${S[k]}`:'Vista de Pastelelia.pets';
+ $('bar').innerHTML=S.map((_,j)=>`<i class="${j<=k?'on':''}"></i>`).join('');let h='';
+ if(k==0)h=`<h1>¿Para quién es?</h1><p>Con estos datos ajustamos el producto y su tamaño.</p>
+ <label for="n">Nombre</label><input id="n" type="text" value="${esc(s.name)}" oninput="s.name=this.value">
+ <div class="lab">Especie</div><div class="ch">${chip('Perro',s.sp=='Perro',"set('sp','Perro')")}${chip('Gato',s.sp=='Gato',"set('sp','Gato')")}</div>
+ <div class="row"><div><label for="w">Peso (kg)</label><input id="w" type="number" min="0.5" step="0.5" value="${s.kg}" oninput="s.kg=this.value"></div><div><label for="a">Edad (años)</label><input id="a" type="number" min="0" value="${s.age}" oninput="s.age=this.value"></div></div>`;
+ if(k==1)h=`<h1>¿Hay algo que ${esc(s.name)} no pueda comer?</h1><p>Marca todo lo que corresponda.</p><div class="ch">${R.map(r=>chip(r,s.res.includes(r),`tog('${r}')`)).join('')}</div>
+ <div class="lab">O elige una opción</div><div class="ch">${chip('Nada que yo sepa',s.mode=='ninguna',"md('ninguna')")}${chip('No estoy seguro/a',s.mode=='duda',"md('duda')")}</div>
+ <div class="box ${s.mode=='duda'?'warn':''}">${s.mode=='duda'?'Te contactaremos para revisar los ingredientes antes de preparar el pedido.':'Esta pregunta no reemplaza la opinión de tu veterinario/a.'}</div>`;
+ if(k==2)h=`<h1>Elige el producto</h1><p>Revisamos los ingredientes por ti.</p>${P.map((p,j)=>{const b=bad(p);return `<button class="p" ${b.length?'disabled':''} aria-pressed="${s.prod==j}" onclick="set('prod',${j})"><b>${p.n}</b><small>${p.i.join(', ')}</small>${b.length?`<em>No disponible: contiene ${b.join(', ')}</em>`:''}</button>`}).join('')}
+ ${s.prod!=null&&P[s.prod].cake?`<label for="t">Texto de la torta</label><input id="t" type="text" maxlength="25" value="${esc(s.txt)}" oninput="s.txt=this.value">`:''}`;
+ if(k==3)h=`<h1>¿Para cuándo?</h1><p>Solo puedes elegir días con cupo.</p><div class="days">${days.map((d,j)=>`<button class="d" ${d.q?'':'disabled'} aria-pressed="${s.day==j}" onclick="set('day',${j})">${d.t}<small>${d.q?d.q+(d.q>1?' cupos':' cupo'):'completo'}</small></button>`).join('')}</div>
+ <div class="box">Cada pedido se prepara a mano. Pide con al menos 3 días de anticipación.</div>`;
+ if(k==4)h=`<h1>Revisa tu pedido</h1><dl>${[['Mascota',`${esc(s.name)}, ${s.sp.toLowerCase()}, ${s.kg} kg`],['Restricción',resT()],['Producto',`${P[s.prod].n}, tamaño ${size()}`],...(P[s.prod].cake&&s.txt?[['Texto',esc(s.txt)]]:[]),['Entrega',days[s.day].t],['Valor','Lo confirma Pastelelia.pets']].map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl>
+ <div class="box ${s.mode=='duda'?'warn':''}">${s.mode=='duda'?'Pedido por revisar: te escribiremos por los ingredientes.':'El cupo queda reservado cuando Pastelelia.pets confirma.'}</div>`;
+ if(k==5){const st=s.mode=='duda'?'Revisar':'Por confirmar';h=`<h1>Pedido recibido (simulado)</h1><p>Así lo vería Pastelelia.pets en su planilla. La fila amarilla es tu pedido; las otras son ejemplos.</p><div class="scroll"><table><tr><th>Entrega</th><th>Mascota</th><th>Producto</th><th>Restricción</th><th>Estado</th></tr>
+ <tr class="new"><td>${days[s.day].t}</td><td>${esc(s.name)}, ${s.kg} kg</td><td>${P[s.prod].n}</td><td>${resT()}</td><td>${st}</td></tr>
+ <tr><td>${days[1].t}</td><td>Toby, 22 kg</td><td>Snack deshidratado de vacuno</td><td>Ninguna conocida</td><td>Confirmado</td></tr>
+ <tr><td>${days[2].t}</td><td>Mila, 4 kg</td><td>Torta de cumpleaños de pescado</td><td>No está seguro/a</td><td>Revisar</td></tr></table></div>`}
+ $('m').innerHTML=h+(err?`<div class="err" role="alert">${err}</div>`:'');
+ $('f').innerHTML=(k?`<button class="bk" onclick="${k==5?'reset()':'go(-1)'}">${k==5?'Empezar de nuevo':'Atrás'}</button>`:'')+(k<5?`<button class="go" onclick="go(1)">${k==4?'Enviar pedido':'Continuar'}</button>`:''); 
+ let ev=document.createElement('button');ev.className=k===5?'go':'c';ev.textContent=k===5?'Responder encuesta →':'No pude terminar · Ir a la encuesta';ev.onclick=evaluateDemo;
+ if(k===5)$('f').append(ev);else{ev.style.cssText='margin:4px 14px 14px;font-size:13px';$('f').parentElement.append(ev);ev.id='exitDemo'}
+}
+function set(a,b){s[a]=b;err='';draw()}
+function tog(r){s.res=s.res.includes(r)?s.res.filter(x=>x!=r):[...s.res,r];if(s.mode=='ninguna')s.mode='';if(s.prod!=null&&bad(P[s.prod]).length)s.prod=null;err='';draw()}
+function md(m){s.mode=s.mode==m?'':m;if(m=='ninguna')s.res=[];err='';draw()}
+function go(d){err='';if(d>0){const k=s.k;
+ if(k==0&&!(s.name.trim()&&s.sp&&+s.kg>0))err='Completa nombre, especie y peso.';
+ if(k==1&&!s.res.length&&!s.mode)err='Marca un ingrediente o elige una opción.';
+ if(k==2&&s.prod==null)err='Elige un producto.';if(k==3&&s.day==null)err='Elige un día con cupo.';}
+ if(!err){s.k+=d;scrollTo(0,0)}draw()}
+function reset(){s={k:0,name:'',sp:'',kg:'',age:'',res:[],mode:'',prod:null,txt:'',day:null};err='';draw()}
+</script><style>
+body{background:#e7f0eb}
+.app{box-shadow:0 10px 45px #163d3012}
+.study{background:#fff;max-width:540px;margin:0 auto;min-height:100vh;padding:26px 22px;color:#173f36}
+.study h1{font-size:29px;letter-spacing:-.9px;margin:8px 0 14px}
+.study p{font-size:16px;line-height:1.5}
+.study label{font-size:16px;margin:19px 0 6px;line-height:1.4}
+.study textarea{width:100%;border:1px solid #93aba3;border-radius:10px;resize:vertical;padding:11px;font:16px/1.4 Arial;color:#23302c}
+.study .go,.study .bk{width:100%;padding:14px;margin-top:12px}
+.tag{font-size:12px;font-weight:bold;letter-spacing:1.4px;color:#146450;text-transform:uppercase}
+.hero{background:#e4f1ed;padding:20px;border-radius:20px;margin:20px 0}
+.hero p{color:#214d42;margin:0}
+.study small{display:block;font-size:14px;line-height:1.45;color:#516b61;margin-top:12px}
+.mark{font-size:42px;display:block;margin-bottom:12px}
+.study section{margin:18px 0}
+.study [hidden],.app[hidden]{display:none}
+#status{font-weight:bold;margin-top:12px;color:#0f5f52}
+#out{background:#f6faf8}
+.study button:focus-visible,.study textarea:focus-visible{outline:3px solid #c08b00}
+@media(min-width:560px){.study,.app{margin:3vh auto;border-radius:22px;min-height:94vh;overflow:hidden}.study{padding:36px}}
+</style>
+<div class="study" id="welcome">
+<div class="tag">Innovación y Emprendimiento · Grupo 06</div>
+<div class="hero"><span class="mark" aria-hidden="true">🐾</span>
+<h1>Pedido a la Medida</h1>
+<p>Imagina que quieres encargar una torta o un snack para tu perro o gato. Prueba el pedido de Pastelelia.pets desde tu celular.</p></div>
+<p>Elige un producto y una fecha. Intenta llegar al final sin ayuda. Si algo te impide avanzar, puedes pasar a la encuesta y contarnos qué ocurrió.</p>
+<p>Usa datos ficticios para el pedido. Es una simulación académica, sin compras ni reservas reales.</p>
+<small>Participar es voluntario. Con tu autorización se guardarán en Firebase tus ocho respuestas y el paso alcanzado, asociados a tu invitación. El equipo usará los resultados para el taller y podrá relacionarlos con el enlace que recibiste. No incluyas nombres, teléfonos ni direcciones. Los datos del pedido de ejemplo no se envían.</small>
+<div id="notice" class="box warn" hidden></div><button class="go" id="start">Comenzar la simulación →</button>
+</div>
+<div id="survey" class="study" hidden>
+<div class="tag">Grupo 06 · Evaluación del prototipo</div>
+<form id="feedback">
+<section id="profile">
+<h1>Cuéntanos sobre tu mascota</h1>
+<p>Usa tu experiencia real en estas preguntas. No necesitamos nombres.</p>
+<div id="profiles"></div>
+<button class="go">Continuar a las 4 preguntas →</button>
+<button class="bk" type="button" id="back">Volver al prototipo</button>
+</section>
+<section id="questions" hidden>
+<h1>¿Cómo fue tu experiencia?</h1>
+<p>Responde con tus propias palabras. Nos interesa saber también qué no funcionó.</p>
+<div id="items"></div>
+<button class="go">Revisar mis respuestas →</button>
+<button class="bk" type="button" id="prev">Volver al perfil</button>
+</section>
+</form>
+<section id="review" hidden>
+<h1>Revisa tus respuestas</h1>
+<label for="out">Resumen para el Grupo 06</label><textarea readonly id="out" rows="11"></textarea>
+<label id="accept"><input type="checkbox" id="ok"> Autorizo el envío de mis respuestas para este taller académico.</label>
+<button class="go" id="send">Enviar encuesta</button>
+<p id="status" role="status"></p>
+<button class="bk" id="edit">Editar respuestas</button>
+<button class="bk" id="copy">Copiar mis respuestas</button>
+<small>Si cierras la página antes de enviar, perderás los cambios.</small>
+</section></div>
+<script>
+const app=document.querySelector('.app'),intro=$('welcome'),survey=$('survey');
+draw();app.hidden=true;
+const profileQs=['¿Qué mascotas tienes y cuántas son?','¿Qué premios o snacks les compras o preparas, si lo haces?','¿En qué ocasiones las premias o celebras? ¿Dónde consigues estos productos y con qué frecuencia?','¿Qué lugar ocupa tu mascota en tu familia y qué consideras al elegir un premio?'];
+const qs=['¿Qué entiendes que hace Pedido a la Medida?','¿Qué parte de Pedido a la Medida no te quedó clara o te generó dudas?','¿Qué tan útil te parece Pedido a la Medida para encargar una torta o un snack adecuado para tu mascota?','¿Qué necesitarías para usar o recomendar Pedido a la Medida a alguien en tu situación?'];
+function fields(parent,arr,prefix){arr.forEach((q,i)=>{let l=document.createElement('label'),a=document.createElement('textarea');a.id=l.htmlFor=prefix+i;l.textContent=(i+1)+'. '+q;a.rows=prefix==='p'?2:3;a.maxLength=600;a.required=true;a.oninput=()=>a.setCustomValidity('');$(parent).append(l,a)})}
+fields('profiles',profileQs,'p');fields('items',qs,'q');
+let part='profile',progress='';
+function stage(id){part=id;for(let x of ['profile','questions','review'])$(x).hidden=x!==id;document.querySelectorAll('#feedback textarea').forEach(a=>a.disabled=a.closest('section').hidden);scrollTo(0,0)}
+function runDemo(){intro.hidden=survey.hidden=true;app.hidden=false;scrollTo(0,0)}
+$('start').onclick=$('back').onclick=runDemo;
+function evaluateDemo(){progress=s.k===5?'Completó la simulación':'Se detuvo en el paso '+(s.k+1)+' de 5';app.hidden=true;survey.hidden=false;stage('profile')}
+$('prev').onclick=()=>stage('profile');$('edit').onclick=()=>stage('questions');
+$('feedback').onsubmit=e=>{e.preventDefault();for(let a of document.querySelectorAll('#feedback textarea:enabled'))if(!a.value.trim()){a.setCustomValidity('Escribe una respuesta.');a.reportValidity();return}
+if(part==='profile')return stage('questions');
+let answers=(arr,key)=>arr.map((q,i)=>(i+1)+'. '+q+'\n'+$(key+i).value.trim()).join('\n\n');
+$('out').value=['Pedido a la Medida · Grupo 06',progress,'PERFIL',answers(profileQs,'p'),'EVALUACIÓN',answers(qs,'q')].join('\n\n');$('status').textContent='';stage('review')};
+
+const invitation=location.hash.slice(1);
+const active=validKey(invitation)&&ready;
+if(!active){
+ $('notice').hidden=false;
+ $('notice').textContent='Vista previa. Para registrar respuestas se necesita un enlace individual y Firebase configurado.';
+ $('send').hidden=$('accept').hidden=true;
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').value);$('status').textContent='Texto copiado en tu dispositivo.'}catch{$('out').select();$('status').textContent='Copia el texto seleccionado.'}};
+$('edit').onclick=()=>{$('ok').checked=false;stage('questions')};
+$('send').onclick=async()=>{
+ if(!active||$('send').disabled)return;
+ if(!$('ok').checked){$('status').textContent='Marca la autorización si deseas enviar.';return}
+ for(const id of ['send','edit','ok','copy'])$(id).disabled=true;
+ $('status').textContent='Enviando… Espera la confirmación.';
+ const record={paso:s.k===5?'fin':String(s.k+1)};
+ for(const key of ['p','q'])for(let i=0;i<4;i++)record[key+i]=$(key+i).value.trim();
+ try{
+ const receipt=await db('respuestas?documentId='+invitation,record);
+ if(!receipt.name?.endsWith('/respuestas/'+invitation))throw Error();
+ $('review').innerHTML='<h1>¡Gracias por participar!</h1><p>El Grupo 06 recibió tu encuesta. Puedes cerrar esta página.</p><div class="box">El pedido fue una simulación. No se realizó ninguna compra.</div>';
+ scrollTo(0,0)
+ }catch(e){
+ $('status').textContent=e.status===409?'Este enlace ya tiene una respuesta. No se modificó.':e.status===403?'No se pudo registrar. Pide al equipo que revise tu enlace antes de cerrar esta página.':'No pudimos confirmar el envío. Conserva una copia y vuelve a intentarlo con el mismo enlace.';
+ for(const id of ['send','edit','ok','copy'])$(id).disabled=false;
+ }
+};
+</script></body></html>

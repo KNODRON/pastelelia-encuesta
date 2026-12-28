@@ -1,0 +1,74 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Validación · Grupo 06</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f6f3;color:#153b32;margin:0;font:16px/1.5 system-ui}main{max-width:890px;margin:6vh auto;padding:18px}small{font-weight:700;letter-spacing:.12em;color:#196351}h1{font-size:clamp(26px,5vw,40px);letter-spacing:-1.4px;margin:6px 0 16px}form,article{background:white;border:1px solid #d6e2dd;padding:20px;margin:14px 0;border-radius:16px}form{max-width:440px}button,input{padding:12px;border-radius:9px;font:inherit;border:1px solid #bfd4cc}input{display:block;width:100%;margin:4px 0 14px}button{background:white;color:#155749;font-weight:600;cursor:pointer;margin:4px 4px 4px 0}button.primary{background:#0f5f52;color:white}button:disabled{opacity:.6}summary{cursor:pointer;font-weight:bold}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 15px}#msg{color:#874214}#count{font-size:20px;font-weight:bold}strong{color:#086a54}progress{width:100%;accent-color:#0f5f52}#stats{background:#e1f0e7;padding:18px;border-radius:16px;margin-bottom:12px}label{font-weight:600}
+</style>
+<main><small>GRUPO 06 · PASTELELIA.PETS</small><h1>Validación del prototipo</h1>
+<form id="login"><label>Correo del equipo<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar al panel</button></form>
+<p role="status" id="msg"></p>
+<div hidden id="panel"><div id="stats"><div id="count"></div><progress max="5" value="0" id="bar"></progress></div>
+<button id="load" class="primary">Actualizar</button><button id="download">Descargar CSV</button><button id="logout">Cerrar sesión</button>
+<p>Entrega un enlace distinto a cada persona. Guarda en privado a quién asignaste cada número. La prueba queda fuera del informe.</p><div id="rows"></div></div></main>
+<script src="config.js"></script><script src="datos.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+const labels=['Mascotas','Premios o snacks','Ocasiones y frecuencia','Vínculo y criterios','Comprensión','Claridad del flujo','Valor percibido','Viabilidad'];
+const numbers=['Prueba','01','02','03','04','05'];
+let items=[];
+const message=x=>el('msg').textContent=x;
+const value=(r,key)=>r.fields[key].stringValue;
+function render(){
+ const complete=items.filter(x=>x.result&&x.n!=='Prueba');
+ el('bar').value=complete.length;
+ el('count').textContent=complete.length+' de 5 respuestas · '+complete.filter(x=>x.step==='fin').length+' pedidos simulados completos';
+ el('download').disabled=!complete.length;
+ el('rows').replaceChildren();
+ for(const x of items){
+ const a=document.createElement('article'),head=document.createElement('strong');
+ head.textContent=(x.n==='Prueba'?'Prueba interna':'Participante '+x.n)+' · '+(x.result?(x.step==='fin'?'Completó el pedido':'Se detuvo en el paso '+x.step):'Pendiente');
+ a.append(head);
+ if(x.result){
+ const d=document.createElement('details');d.innerHTML='<summary>Ver perfil y respuestas</summary>';
+ labels.forEach((l,i)=>{const t=document.createElement('b'),p=document.createElement('p');t.textContent=l;p.textContent=x.answers[i];d.append(t,p)});a.append(d)
+ }else if(x.id){
+ const input=document.createElement('input');input.readOnly=true;input.setAttribute('aria-label','Enlace '+x.n);input.value=new URL('index.html#'+x.id,location.href).href;
+ const copy=document.createElement('button');copy.textContent='Copiar enlace';copy.onclick=async()=>{try{await navigator.clipboard.writeText(input.value);copy.textContent='Copiado'}catch{input.select();message('Copia el enlace seleccionado.')}};a.append(input,copy)
+ }else{
+ const btn=document.createElement('button');btn.textContent='Generar enlace';btn.style.display='block';
+ btn.onclick=async()=>{btn.disabled=true;const id=Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>b.toString(16).padStart(2,'0')).join('');
+ try{await db('invitaciones?documentId='+id,{numero:x.n});await refresh()}catch{message('No se pudo confirmar la creación. Actualiza antes de reintentar.')}};a.append(btn)
+ }
+ el('rows').append(a)
+ }
+}
+async function refresh(){
+ el('load').disabled=true;message('');
+ try{
+ const [links,results]=await Promise.all(['invitaciones','respuestas'].map(c=>db(c+'?pageSize=100')));
+ items=numbers.map(n=>{
+ const invitation=(links.documents||[]).find(r=>value(r,'numero')===n);
+ const id=invitation?.name.split('/').pop();
+ const result=id&&(results.documents||[]).find(r=>r.name.endsWith('/'+id));
+ return {n,id,result,step:result&&value(result,'paso'),answers:result&&['p0','p1','p2','p3','q0','q1','q2','q3'].map(k=>value(result,k))}
+ });
+ render();el('panel').hidden=false;el('login').hidden=true;
+ }catch(e){el('panel').hidden=true;el('login').hidden=false;token='';message('No se pudo abrir el panel. Revisa la sesión, la conexión y el UID autorizado en las reglas.')}
+ finally{el('load').disabled=false}
+}
+el('login').onsubmit=async e=>{
+ e.preventDefault();if(!ready)return message('Completa config.js para activar el panel.');
+ message('Conectando…');
+ try{
+ const data=await request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:el('email').value.trim(),password:el('password').value,returnSecureToken:true})});
+ token=data.idToken;el('password').value='';await refresh()
+ }catch{message('Acceso fallido. Revisa las credenciales y la conexión.')}
+};
+el('load').onclick=refresh;
+el('logout').onclick=()=>{token='';items=[];el('rows').replaceChildren();location.reload()};
+el('download').onclick=()=>{
+ const rows=[['Participante','Recorrido','Pregunta','Respuesta','F / D / OM','Acción sugerida','Mascotas','Premios','Contexto','Vínculo']];
+ for(const x of items.filter(x=>x.result&&x.n!=='Prueba'))for(let i=0;i<4;i++)rows.push(['P'+x.n,x.step==='fin'?'Completo':'Paso '+x.step,labels[i+4],x.answers[i+4],'','',...x.answers.slice(0,4)]);
+ const safe=t=>'"'+(/^\s*[=+@-]/.test(t)?"'":"")+t.replaceAll('"','""')+'"';
+ const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(safe).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Hallazgos_Grupo06.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+};
+</script></html>
